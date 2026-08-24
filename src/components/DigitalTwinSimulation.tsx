@@ -2,7 +2,7 @@
 
 import { BatteryCharging, CloudSun, DollarSign, Gauge, Network, PlugZap, Sun, Waves, Wind } from "lucide-react";
 import type { Plant, ScenarioControls, SimulationResult } from "@/lib/types";
-import { formatCurrency, formatNumber } from "@/lib/scoring";
+import { formatCurrency, formatNumber, formatOperationalPercent, formatScore } from "@/lib/scoring";
 import { MetricCard } from "@/components/MetricCard";
 
 interface DigitalTwinSimulationProps {
@@ -99,8 +99,8 @@ export function DigitalTwinSimulation({ plant, controls, result, onControlsChang
             <div className="grid gap-4 md:grid-cols-5">
               <TwinNode icon={CloudSun} title="Hava verisi" value="Işınım + rüzgar" tone="border-femergy-teal/25 bg-femergy-teal/10 text-femergy-teal" />
               <TwinNode icon={Gauge} title="Üretim tahmini" value={`${formatNumber(result.totalProductionMWh, 0)} MWh`} tone="border-femergy-green/25 bg-femergy-green/10 text-femergy-green" />
-              <TwinNode icon={BatteryCharging} title="Depolama" value={`%${formatNumber(result.batteryUtilization, 0)} kullanım`} tone="border-femergy-pink/25 bg-femergy-pink/10 text-femergy-pink" />
-              <TwinNode icon={Network} title="Şebeke" value={`%${formatNumber(result.gridCompliance, 0)} uyum`} tone="border-femergy-blue/25 bg-femergy-blue/10 text-femergy-blue" />
+              <TwinNode icon={BatteryCharging} title="Depolama" value={`%${formatOperationalPercent(result.batteryUtilization)} kullanım`} tone="border-femergy-pink/25 bg-femergy-pink/10 text-femergy-pink" />
+              <TwinNode icon={Network} title="Şebeke" value={`%${formatOperationalPercent(result.gridCompliance)} uyum`} tone="border-femergy-blue/25 bg-femergy-blue/10 text-femergy-blue" />
               <TwinNode icon={DollarSign} title="Gelir etkisi" value={formatCurrency(result.revenueUsd, false)} tone="border-femergy-yellow/25 bg-femergy-yellow/10 text-femergy-yellow" />
             </div>
             <div className="mt-5 hidden items-center gap-3 md:flex">
@@ -126,10 +126,10 @@ export function DigitalTwinSimulation({ plant, controls, result, onControlsChang
       </section>
 
       <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-4">
-        <MetricCard title="Femergy Score" value={formatNumber(result.femergyScore, 0)} detail="Senaryo değişimlerine göre anlık güncellenir." icon={Gauge} tone="green" />
+        <MetricCard title="Femergy Score" value={formatScore(result.femergyScore)} detail="Senaryo değişimlerine göre anlık güncellenir." icon={Gauge} tone="green" />
         <MetricCard title="Tahmini gelir" value={formatCurrency(result.revenueUsd, false)} detail="24 saatlik gelir etkisi." icon={DollarSign} tone="yellow" />
         <MetricCard title="Enerji kaybı" value={`${formatNumber(result.lostEnergyMWh, 1)} MWh`} detail="Şebeke limiti ve depolama ile etkilenir." icon={Network} tone="blue" />
-        <MetricCard title="Depolama kullanımı" value={`%${formatNumber(result.batteryUtilization, 0)}`} detail="Çevrim yoğunluğu." icon={BatteryCharging} tone="pink" />
+        <MetricCard title="Depolama kullanımı" value={`%${formatOperationalPercent(result.batteryUtilization)}`} detail="Çevrim yoğunluğu." icon={BatteryCharging} tone="pink" />
       </div>
 
       <section className="panel rounded-lg p-5">

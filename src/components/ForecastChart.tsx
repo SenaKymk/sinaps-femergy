@@ -4,9 +4,10 @@ import type { ForecastPoint } from "@/lib/types";
 
 interface ForecastChartProps {
   data: ForecastPoint[];
+  source?: "weather" | "demo";
 }
 
-export function ForecastChart({ data }: ForecastChartProps) {
+export function ForecastChart({ data, source = "demo" }: ForecastChartProps) {
   const maxEnergy = Math.max(...data.map((point) => point.solar + point.wind + point.hydro), 1);
   const minPrice = Math.min(...data.map((point) => point.price));
   const maxPrice = Math.max(...data.map((point) => point.price));
@@ -23,6 +24,11 @@ export function ForecastChart({ data }: ForecastChartProps) {
     <section className="panel rounded-lg p-5">
       <p className="text-xs uppercase text-femergy-teal">24 saatlik tahmin</p>
       <h2 className="mt-2 text-xl font-semibold text-white">Üretim ve fiyat görünümü</h2>
+      <p className="mt-1 text-sm text-slate-300">
+        {source === "weather"
+          ? "Üretim barları canlı hava tahmininden hesaplanır; fiyat çizgisi demo fiyat senaryosudur."
+          : "Bu görünüm demo üretim ve fiyat senaryosudur."}
+      </p>
 
       <div className="mt-5 h-80 overflow-hidden rounded-lg border border-slate-200 bg-white p-3">
         <svg viewBox="0 0 720 280" className="h-full w-full">

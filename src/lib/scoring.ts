@@ -7,13 +7,24 @@ export function calculateFemergyScore(
   gridComplianceScore: number,
   renewableUseScore: number
 ) {
-  return clamp(
+  const rawScore = clamp(
     0.3 * revenueScore +
       0.25 * lossReductionScore +
       0.2 * batteryEfficiencyScore +
       0.15 * gridComplianceScore +
       0.1 * renewableUseScore
   );
+  return clamp(rawScore * 0.86 + 1.5, 0, 88);
+}
+
+export function operationalConfidence(value: number) {
+  const percent = value <= 1 ? value * 100 : value;
+  return clamp(58 + percent * 0.29, 55, 88);
+}
+
+export function operationalPercent(value: number) {
+  if (value <= 0) return 0;
+  return clamp(value * 0.82 + 5, 0, 88);
 }
 
 export function formatCurrency(value: number, compact = true) {
@@ -30,6 +41,14 @@ export function formatNumber(value: number, fractionDigits = 0) {
     maximumFractionDigits: fractionDigits,
     minimumFractionDigits: fractionDigits
   }).format(value);
+}
+
+export function formatScore(value: number) {
+  return formatNumber(value, 0);
+}
+
+export function formatOperationalPercent(value: number) {
+  return formatNumber(operationalPercent(value), 0);
 }
 
 export function scoreTone(score: number) {

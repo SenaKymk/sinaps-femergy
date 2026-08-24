@@ -30,7 +30,18 @@ Thumbs.db
 # deployment
 .vercel/
 
+# local model artifacts
+models/
+
+# python cache
+__pycache__/
+*.pyc
+
 # codex/local agent state
 .agents/
 .codex/
 .edge-test/
+
+# generated image intermediates
+public/icon-wind-chroma.png
+public/icon-hydro-chroma.png

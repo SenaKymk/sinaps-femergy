@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { buildMockRecommendation } from "@/lib/mockEngine";
-import type { SimulationResult } from "@/lib/types";
+import type { RecommendationOutput, SimulationResult } from "@/lib/types";
 
 function readResponseText(payload: unknown) {
   const data = payload as {
@@ -36,11 +36,12 @@ export async function POST(request: Request) {
   const apiKey = typeof body.apiKey === "string" ? body.apiKey.trim() : "";
   const context = body.context ?? {};
   const result = (context.result ?? fallbackResult()) as SimulationResult;
+  const contextualRecommendation = (context.contextualRecommendation ?? buildMockRecommendation(result)) as RecommendationOutput;
 
   if (!apiKey) {
     return NextResponse.json({
       source: "mock",
-      recommendation: buildMockRecommendation(result)
+      recommendation: contextualRecommendation
     });
   }
 
@@ -57,11 +58,11 @@ export async function POST(request: Request) {
           {
             role: "system",
             content:
-              "Sen Femergy adlı hibrit yenilenebilir enerji karar destek prototipi için kısa, Türkçe, rüzgar/RES odaklı operasyon önerisi üreten bir enerji analistisin. Batarya detayına girmeden RES, GES, HES, şebeke ve fiyat etkisini açıkla. Yalnızca JSON döndür."
+              "Sen Femergy adlı hibrit yenilenebilir enerji karar destek prototipi için kısa, Türkçe operasyon önerisi üreten bir enerji analistisin. Verilen contextualRecommendation alanını temel al; sayısal sonucu, saat penceresini ve santral tipini değiştirme. Seçili santralde olmayan kaynaklardan bahsetme: RES için rüzgar, GES için güneş/radyasyon, HES için yağış/debi, hibrit BESS için batarya şarj-deşarj. Femergy Score, model güveni veya net fayda skoru uydurma. Yalnızca JSON döndür."
           },
           {
             role: "user",
-            content: `Aşağıdaki bağlama göre JSON üret: {"modelOutputRate":"%.. güven","bestScenario":"...","actions":["...","...","..."],"rationale":"...","riskNote":"..."}. Aksiyonlarda rüzgar üretimi ve şebeke satışı öncelikli olsun. Bağlam: ${JSON.stringify(
+            content: `Aşağıdaki bağlama göre JSON üret: {"modelOutputRate":"teknik panelde","bestScenario":"...","actions":["...","...","..."],"rationale":"...","riskNote":"..."}. Aksiyonlar seçili santral tipine göre saat penceresi içersin; santralde olmayan RES/GES/HES/batarya kaynağını önermesin. Bağlam: ${JSON.stringify(
               context
             )}`
           }
@@ -81,20 +82,19 @@ export async function POST(request: Request) {
       const parsed = JSON.parse(text);
       return NextResponse.json({ source: "openai", recommendation: parsed });
     } catch {
-      const mock = buildMockRecommendation(result);
       return NextResponse.json({
         source: "openai",
         recommendation: {
-          ...mock,
-          rationale: text || mock.rationale
+          ...contextualRecommendation,
+          rationale: text || contextualRecommendation.rationale
         }
       });
     }
   } catch {
     return NextResponse.json({
       source: "mock",
-      recommendation: buildMockRecommendation(result),
-      note: "OpenAI isteği başarısız olduğu için mock öneri kullanıldı."
+      recommendation: contextualRecommendation,
+      note: "OpenAI isteği başarısız olduğu için yerel santral bazlı öneri kullanıldı."
     });
   }
 }

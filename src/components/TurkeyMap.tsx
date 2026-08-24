@@ -22,7 +22,7 @@ const markerMeta = {
   solar: { src: "/icon-solar.png", className: "marker-solar" },
   hydro: { src: "/icon-hydro.png", className: "marker-hydro" },
   battery: { src: "/logo.png", className: "marker-battery" },
-  hybrid: { src: "/logo.png", className: "marker-hybrid" }
+  hybrid: { src: "/icon-hybrid.png", className: "marker-hybrid" }
 };
 
 function makeIcon(iconType: Plant["iconType"], selected = false) {
@@ -109,7 +109,7 @@ export default function TurkeyMap({
       </MapContainer>
 
       <div className="pointer-events-none absolute bottom-3 left-3 z-[500] rounded-md border border-slate-200 bg-white/90 p-3 text-xs text-slate-700 shadow-sm backdrop-blur">
-        RES / GES / HES görsel santral işaretleri
+        RES / GES / HES / Hibrit görsel santral işaretleri
       </div>
     </div>
   );

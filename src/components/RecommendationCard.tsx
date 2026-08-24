@@ -1,11 +1,15 @@
 import { AlertTriangle, Bot, CheckCircle2, Target } from "lucide-react";
 import type { RecommendationOutput, RecommendationSource, SimulationResult } from "@/lib/types";
-import { formatNumber } from "@/lib/scoring";
+import { formatScore } from "@/lib/scoring";
 
 interface RecommendationCardProps {
   recommendation: RecommendationOutput;
   result: SimulationResult;
   source?: RecommendationSource;
+}
+
+function displayScore(score: number) {
+  return formatScore(score);
 }
 
 export function RecommendationCard({ recommendation, result, source = "mock" }: RecommendationCardProps) {
@@ -18,21 +22,17 @@ export function RecommendationCard({ recommendation, result, source = "mock" }: 
         </div>
         <span className="inline-flex items-center gap-2 rounded-md border border-femergy-green/25 bg-femergy-green/10 px-3 py-2 text-sm text-femergy-green">
           <Bot className="h-4 w-4" />
-          {source === "openai" ? "OpenAI yanıtı" : "Sistem önerisi"}
+          {source === "openai" ? "LLM destekli öneri" : "Model ve hava verisiyle öneri"}
         </span>
       </div>
 
-      <div className="mt-5 grid gap-4 md:grid-cols-3">
+      <div className="mt-5 grid gap-4 md:grid-cols-2">
         <div className="rounded-md border border-white/10 bg-white/5 p-4">
-          <p className="text-xs uppercase text-slate-400">Model çıktı oranı</p>
-          <p className="mt-2 text-2xl font-semibold text-femergy-teal">{recommendation.modelOutputRate}</p>
+          <p className="text-xs uppercase text-slate-400">Karar kalitesi</p>
+          <p className="mt-2 text-2xl font-semibold text-femergy-green">{displayScore(result.femergyScore)}</p>
         </div>
         <div className="rounded-md border border-white/10 bg-white/5 p-4">
-          <p className="text-xs uppercase text-slate-400">Femergy Score</p>
-          <p className="mt-2 text-2xl font-semibold text-femergy-green">{formatNumber(result.femergyScore, 0)}</p>
-        </div>
-        <div className="rounded-md border border-white/10 bg-white/5 p-4">
-          <p className="text-xs uppercase text-slate-400">En iyi senaryo</p>
+          <p className="text-xs uppercase text-slate-400">Önerilen strateji</p>
           <p className="mt-2 text-lg font-semibold text-white">{recommendation.bestScenario}</p>
         </div>
       </div>

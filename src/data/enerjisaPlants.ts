@@ -21,7 +21,7 @@ export const enerjisaPlants: Plant[] = [
   { id: "kestanederesi-res", name: "Kestanederesi RES", type: "RES", city: "Manisa", lat: 38.614, lng: 27.429, capacityMW: 74, commissioningYear: 2026, iconType: "wind", source: "Enerjisa seed", notes: coordinateNotes },
   { id: "ovacik-res", name: "Ovacık RES", type: "RES", city: "Çanakkale", lat: 40.18, lng: 26.73, capacityMW: 54.6, commissioningYear: 2024, iconType: "wind", source: "Enerjisa seed", notes: coordinateNotes },
   { id: "uygar-res", name: "Uygar RES", type: "RES", city: "İzmir", lat: 38.4237, lng: 27.1428, capacityMW: 250, commissioningYear: 2025, iconType: "wind", source: "Enerjisa seed", notes: coordinateNotes },
-  { id: "bandirma-ges", name: "Bandırma GES", type: "GES", city: "Balıkesir", lat: 40.3522, lng: 27.9767, capacityMW: 2, commissioningYear: 2017, iconType: "solar", source: "Enerjisa seed", notes: coordinateNotes },
+  { id: "bandirma-hibrit-bess", name: "Bandırma Hibrit GES + BESS", type: "HIBRIT", city: "Balıkesir / Bandırma", lat: 40.3522, lng: 27.9767, capacityMW: 31.4, commissioningYear: 2025, iconType: "hybrid", source: "Enerjisa Üretim", notes: "Bandırma Enerji Üssü'nde 29,4 MW hibrit GES ve Bandırma 2 sahasında 2 MW / 4 MWh batarya enerji depolama sistemi." },
   { id: "karabuk-ges", name: "Karabük GES", type: "GES", city: "Karabük", lat: 41.2061, lng: 32.6204, capacityMW: 7, commissioningYear: 2017, iconType: "solar", source: "Enerjisa seed", notes: coordinateNotes },
   { id: "arkun-hes", name: "Arkun Barajı ve HES", type: "HES", city: "Artvin", lat: 41.1828, lng: 41.8183, capacityMW: 245, commissioningYear: 2014, iconType: "hydro", source: "Enerjisa seed", notes: coordinateNotes },
   { id: "cambasi-hes", name: "Çambaşı HES", type: "HES", city: "Trabzon", lat: 41.0027, lng: 39.7168, capacityMW: 44.1, commissioningYear: 2013, iconType: "hydro", source: "Enerjisa seed", notes: coordinateNotes },
@@ -37,4 +37,4 @@ export const enerjisaPlants: Plant[] = [
   { id: "yamanli-ii-hes", name: "Yamanlı II HES", type: "HES", city: "Adana", lat: 37.28, lng: 35.68, capacityMW: 82, commissioningYear: 2015, iconType: "hydro", source: "Enerjisa seed", notes: coordinateNotes }
 ];
 
-export const defaultPlant = enerjisaPlants[0];
+export const defaultPlant = enerjisaPlants.find((plant) => plant.id === "bandirma-hibrit-bess") ?? enerjisaPlants[0];

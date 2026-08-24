@@ -1,7 +1,15 @@
 import { Loader2, Zap } from "lucide-react";
 import { RecommendationCard } from "@/components/RecommendationCard";
 import { XaiCard } from "@/components/XaiCard";
-import type { Plant, RecommendationOutput, RecommendationSource, SimulationResult, XaiOutput } from "@/lib/types";
+import type {
+  ModelPrediction,
+  Plant,
+  PlantWeather,
+  RecommendationOutput,
+  RecommendationSource,
+  SimulationResult,
+  XaiOutput,
+} from "@/lib/types";
 
 interface AiRecommendationsScreenProps {
   selectedPlant: Plant;
@@ -10,6 +18,8 @@ interface AiRecommendationsScreenProps {
   recommendationSource: RecommendationSource;
   result: SimulationResult;
   xai: XaiOutput;
+  weather: PlantWeather | null;
+  modelPrediction: ModelPrediction | null;
   onGenerateRecommendation: () => void;
 }
 
@@ -20,8 +30,12 @@ export function AiRecommendationsScreen({
   recommendationSource,
   result,
   xai,
-  onGenerateRecommendation
+  weather,
+  modelPrediction,
+  onGenerateRecommendation,
 }: AiRecommendationsScreenProps) {
+  const hasModelPrediction = Boolean(modelPrediction?.available);
+
   return (
     <div className="space-y-6">
       <section className="panel rounded-lg p-5">
@@ -29,6 +43,13 @@ export function AiRecommendationsScreen({
           <div>
             <p className="text-xs uppercase text-femergy-teal">Seçili varlık</p>
             <h2 className="mt-2 text-xl font-semibold text-white">{selectedPlant.name}</h2>
+            <p className="mt-2 text-sm text-slate-300">
+              {hasModelPrediction
+                ? "Öneri, eğitilmiş Bandırma modeli ve canlı hava girdileriyle güncellenir."
+                : weather
+                  ? "Öneri, seçili santralin canlı hava tahmini ve senaryo sonuçlarıyla oluşturulur."
+                  : "Öneri, hava verisi beklenirken senaryo sonuçlarıyla oluşturulur."}
+            </p>
           </div>
           <button
             type="button"

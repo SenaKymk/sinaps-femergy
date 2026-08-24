@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { mobileScreens, type ScreenKey } from "@/config/screens";
 import { defaultPlant } from "@/data/enerjisaPlants";
 import { DigitalTwinSimulation } from "@/components/DigitalTwinSimulation";
@@ -17,9 +17,10 @@ import { ProfitScreen } from "@/components/screens/ProfitScreen";
 import { ReportsScreen } from "@/components/screens/ReportsScreen";
 import {
   buildFinancialSummary,
+  buildContextualRecommendation,
   buildMockRecommendation,
   buildScenarioRows,
-  buildXaiOutput,
+  buildContextualXaiOutput,
   getDefaultControls,
   simulatePlant
 } from "@/lib/mockEngine";
@@ -28,9 +29,11 @@ import {
   createNewSitePlant,
   defaultNewSiteConfig
 } from "@/lib/newSite";
-import type { Plant, RecommendationOutput, RecommendationSource, UserProfile } from "@/lib/types";
+import type { ModelPrediction, Plant, PlantWeather, RecommendationOutput, RecommendationSource, UserProfile } from "@/lib/types";
+import { buildWeatherDrivenSimulation } from "@/lib/weatherDrivenForecast";
 
 const apiKeyStorageKey = "femergy_session_api_key";
+const weatherAutoRefreshMs = 10 * 60 * 1000;
 
 interface FemergyAppProps {
   initialScreen?: ScreenKey;
@@ -56,14 +59,40 @@ export function FemergyApp({ initialScreen = "plant-selection" }: FemergyAppProp
   const [newSitePosition, setNewSitePosition] = useState<{ lat: number; lng: number } | null>(null);
   const [newSiteAnalyzed, setNewSiteAnalyzed] = useState(false);
   const [newSiteConfig, setNewSiteConfig] = useState(defaultNewSiteConfig);
+  const [weather, setWeather] = useState<PlantWeather | null>(null);
+  const [weatherLoading, setWeatherLoading] = useState(false);
+  const [weatherError, setWeatherError] = useState("");
+  const [modelPrediction, setModelPrediction] = useState<ModelPrediction | null>(null);
+  const [modelPredictionLoading, setModelPredictionLoading] = useState(false);
+  const [modelPredictionError, setModelPredictionError] = useState("");
 
-  const simulation = useMemo(() => simulatePlant(selectedPlant, controls), [selectedPlant, controls]);
+  const weatherMatchesSelectedPlant = Boolean(
+    weather &&
+      Math.abs(weather.latitude - selectedPlant.lat) < 0.05 &&
+      Math.abs(weather.longitude - selectedPlant.lng) < 0.05
+  );
+  const selectedPlantWeather = weatherMatchesSelectedPlant ? weather : null;
+  const isWeatherDrivenSimulation = Boolean(selectedPlantWeather?.forecast.length);
+  const simulation = useMemo(
+    () =>
+      selectedPlantWeather?.forecast.length
+        ? buildWeatherDrivenSimulation(selectedPlant, controls, selectedPlantWeather)
+        : simulatePlant(selectedPlant, controls),
+    [controls, selectedPlant, selectedPlantWeather]
+  );
   const scenarioRows = useMemo(() => buildScenarioRows(selectedPlant, controls), [selectedPlant, controls]);
   const financial = useMemo(
     () => buildFinancialSummary(selectedPlant, controls, simulation.result),
     [selectedPlant, controls, simulation.result]
   );
-  const xai = useMemo(() => buildXaiOutput(simulation.result), [simulation.result]);
+  const xai = useMemo(
+    () => buildContextualXaiOutput(selectedPlant, simulation.result, modelPrediction, selectedPlantWeather, simulation.forecast),
+    [modelPrediction, selectedPlant, selectedPlantWeather, simulation.forecast, simulation.result]
+  );
+  const contextualRecommendation = useMemo(
+    () => buildContextualRecommendation(selectedPlant, simulation.result, selectedPlantWeather, modelPrediction, simulation.forecast),
+    [modelPrediction, selectedPlant, selectedPlantWeather, simulation.forecast, simulation.result]
+  );
   const newSitePlant = useMemo(() => createNewSitePlant(newSiteConfig, newSitePosition), [newSiteConfig, newSitePosition]);
   const newSiteControls = useMemo(() => createNewSiteControls(newSiteConfig), [newSiteConfig]);
   const newSiteSimulation = useMemo(() => simulatePlant(newSitePlant, newSiteControls), [newSitePlant, newSiteControls]);
@@ -78,6 +107,110 @@ export function FemergyApp({ initialScreen = "plant-selection" }: FemergyAppProp
     return () => window.clearTimeout(timer);
   }, []);
 
+  const loadWeather = useCallback(
+    async (signal?: AbortSignal) => {
+      setWeatherLoading(true);
+      setWeatherError("");
+
+      try {
+        const params = new URLSearchParams({
+          lat: String(selectedPlant.lat),
+          lng: String(selectedPlant.lng)
+        });
+        const response = await fetch(`/api/weather?${params.toString()}`, { signal });
+        const data = await response.json();
+
+        if (!response.ok) {
+          throw new Error(data.error ?? "Hava durumu verisi alınamadı.");
+        }
+
+        setWeather(data.weather ?? null);
+      } catch (error) {
+        if (error instanceof DOMException && error.name === "AbortError") return;
+        setWeather(null);
+        setWeatherError("Canlı hava verisi şu an alınamadı. Daha sonra tekrar deneyebilirsin.");
+      } finally {
+        if (!signal?.aborted) {
+          setWeatherLoading(false);
+        }
+      }
+    },
+    [selectedPlant.lat, selectedPlant.lng]
+  );
+
+  useEffect(() => {
+    const controller = new AbortController();
+    void Promise.resolve().then(() => loadWeather(controller.signal));
+    return () => controller.abort();
+  }, [loadWeather]);
+
+  useEffect(() => {
+    const refreshWhenVisible = () => {
+      if (document.visibilityState === "visible") {
+        void loadWeather();
+      }
+    };
+
+    const intervalId = window.setInterval(refreshWhenVisible, weatherAutoRefreshMs);
+    document.addEventListener("visibilitychange", refreshWhenVisible);
+
+    return () => {
+      window.clearInterval(intervalId);
+      document.removeEventListener("visibilitychange", refreshWhenVisible);
+    };
+  }, [loadWeather]);
+
+  const loadModelPrediction = useCallback(
+    async (signal?: AbortSignal) => {
+      if (selectedPlant.id !== "bandirma-hibrit-bess") {
+        setModelPrediction(null);
+        setModelPredictionError("");
+        setModelPredictionLoading(false);
+        return;
+      }
+
+      setModelPredictionLoading(true);
+      setModelPredictionError("");
+
+      try {
+        const response = await fetch("/api/model-prediction", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            selectedPlant,
+            controls,
+            weather,
+            result: simulation.result
+          }),
+          signal
+        });
+        const data = await response.json();
+        const prediction = (data.prediction ?? data) as ModelPrediction;
+        setModelPrediction(prediction);
+        setModelPredictionError(prediction.available ? "" : prediction.error ?? "");
+      } catch (error) {
+        if (error instanceof DOMException && error.name === "AbortError") return;
+        setModelPrediction(null);
+        setModelPredictionError("Model tahmini şu an alınamadı.");
+      } finally {
+        if (!signal?.aborted) {
+          setModelPredictionLoading(false);
+        }
+      }
+    },
+    [controls, selectedPlant, simulation.result, weather]
+  );
+
+  const shouldLoadModelPrediction =
+    selectedPlant.id !== "bandirma-hibrit-bess" || weatherMatchesSelectedPlant || Boolean(weatherError && !weatherLoading);
+
+  useEffect(() => {
+    if (!shouldLoadModelPrediction) return;
+    const controller = new AbortController();
+    void Promise.resolve().then(() => loadModelPrediction(controller.signal));
+    return () => controller.abort();
+  }, [loadModelPrediction, shouldLoadModelPrediction]);
+
   const changeScreen = (screen: ScreenKey) => {
     setActiveScreen(screen);
     const nextUrl = screen === "plant-selection" ? "/" : `/?screen=${screen}`;
@@ -88,7 +221,12 @@ export function FemergyApp({ initialScreen = "plant-selection" }: FemergyAppProp
     const defaultControls = getDefaultControls(plant);
     setSelectedPlant(plant);
     setControls(defaultControls);
-    setRecommendation(buildMockRecommendation(simulatePlant(plant, defaultControls).result));
+    setWeather(null);
+    setWeatherError("");
+    setModelPrediction(null);
+    setRecommendationSource("mock");
+    const nextSimulation = simulatePlant(plant, defaultControls);
+    setRecommendation(buildContextualRecommendation(plant, nextSimulation.result, null, null, nextSimulation.forecast));
     if (openDashboard) {
       changeScreen("dashboard");
     }
@@ -119,6 +257,9 @@ export function FemergyApp({ initialScreen = "plant-selection" }: FemergyAppProp
             productionForecast: simulation.forecast,
             windStatus: { dailyMWh: windTotal, share: windTotal / Math.max(1, simulation.result.totalProductionMWh) },
             marketPrices: simulation.forecast.map((point) => ({ hour: point.hour, price: point.price })),
+            liveWeather: weather,
+            modelPrediction,
+            contextualRecommendation,
             gridLimit: controls.gridLimitMW,
             scenarioResults: scenarioRows,
             result: simulation.result
@@ -126,10 +267,10 @@ export function FemergyApp({ initialScreen = "plant-selection" }: FemergyAppProp
         })
       });
       const data = await response.json();
-      setRecommendation(data.recommendation ?? buildMockRecommendation(simulation.result));
+      setRecommendation(data.recommendation ?? contextualRecommendation);
       setRecommendationSource(data.source === "openai" ? "openai" : "mock");
     } catch {
-      setRecommendation(buildMockRecommendation(simulation.result));
+      setRecommendation(contextualRecommendation);
       setRecommendationSource("mock");
     } finally {
       setRecommendationLoading(false);
@@ -139,7 +280,11 @@ export function FemergyApp({ initialScreen = "plant-selection" }: FemergyAppProp
   const activateNewSite = () => {
     setSelectedPlant(newSitePlant);
     setControls(newSiteControls);
-    setRecommendation(buildMockRecommendation(newSiteSimulation.result));
+    setWeather(null);
+    setWeatherError("");
+    setModelPrediction(null);
+    setRecommendationSource("mock");
+    setRecommendation(buildContextualRecommendation(newSitePlant, newSiteSimulation.result, null, null, newSiteSimulation.forecast));
     changeScreen("dashboard");
   };
 
@@ -170,11 +315,13 @@ export function FemergyApp({ initialScreen = "plant-selection" }: FemergyAppProp
         return (
           <AiRecommendationsScreen
             selectedPlant={selectedPlant}
-            recommendation={recommendation}
+            recommendation={recommendationSource === "openai" ? recommendation : contextualRecommendation}
             recommendationLoading={recommendationLoading}
             recommendationSource={recommendationSource}
             result={simulation.result}
             xai={xai}
+            weather={weather}
+            modelPrediction={modelPrediction}
             onGenerateRecommendation={generateRecommendation}
           />
         );
@@ -192,7 +339,7 @@ export function FemergyApp({ initialScreen = "plant-selection" }: FemergyAppProp
         return (
           <ReportsScreen
             financial={financial}
-            recommendation={recommendation}
+            recommendation={recommendationSource === "openai" ? recommendation : contextualRecommendation}
             result={simulation.result}
             scenarioRows={scenarioRows}
             selectedPlant={selectedPlant}
@@ -217,9 +364,18 @@ export function FemergyApp({ initialScreen = "plant-selection" }: FemergyAppProp
             selectedPlant={selectedPlant}
             controls={controls}
             simulation={simulation}
+            weather={weather}
+            weatherError={weatherError}
+            weatherLoading={weatherLoading}
+            modelPrediction={modelPrediction}
+            modelPredictionError={modelPredictionError}
+            modelPredictionLoading={modelPredictionLoading}
+            isWeatherDrivenSimulation={isWeatherDrivenSimulation}
             windTotal={windTotal}
             solarTotal={solarTotal}
             hydroTotal={hydroTotal}
+            onRefreshWeather={() => void loadWeather()}
+            onRefreshModelPrediction={() => void loadModelPrediction()}
           />
         );
     }
@@ -244,7 +400,7 @@ export function FemergyApp({ initialScreen = "plant-selection" }: FemergyAppProp
           </select>
         </div>
         <div className="py-6">{renderContent()}</div>
-        <MiniChatbot selectedPlant={selectedPlant} result={simulation.result} />
+        <MiniChatbot selectedPlant={selectedPlant} result={simulation.result} weather={weather} modelPrediction={modelPrediction} />
       </main>
     </div>
   );

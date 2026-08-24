@@ -1,5 +1,5 @@
 import { FileText } from "lucide-react";
-import { formatCurrency, formatNumber } from "@/lib/scoring";
+import { formatCurrency, formatScore } from "@/lib/scoring";
 import type { FinancialSummary, Plant, RecommendationOutput, ScenarioRow, SimulationResult } from "@/lib/types";
 
 interface ReportsScreenProps {
@@ -23,12 +23,12 @@ export function ReportsScreen({ financial, recommendation, result, scenarioRows,
             En iyi senaryo: <strong className="text-white">{bestScenario.name}</strong>
           </p>
           <p>
-            Femergy Score: <strong className="text-femergy-green">{formatNumber(result.femergyScore, 0)}</strong>
+            Femergy Score: <strong className="text-femergy-green">{formatScore(result.femergyScore)}</strong>
           </p>
           <p>
             Beklenen gelir etkisi: <strong className="text-white">{formatCurrency(financial.annualRevenueUsd)} yıllık gelir potansiyeli</strong>
           </p>
-          <p>Riskler: fiyat tahmini sapması, rüzgar tahmin sapması ve şebeke limiti kısıtı.</p>
+          <p>Riskler: hava tahmini sapması, piyasa fiyatı belirsizliği ve şebeke limiti kısıtı.</p>
         </div>
         <button
           type="button"

@@ -4,7 +4,7 @@ import { NumberInput } from "@/components/forms/NumberInput";
 import { DynamicTurkeyMap } from "@/components/map/DynamicTurkeyMap";
 import { MetricCard } from "@/components/MetricCard";
 import { cityCoordinates, type NewSiteConfig } from "@/lib/newSite";
-import { formatNumber } from "@/lib/scoring";
+import { formatNumber, formatOperationalPercent, formatScore } from "@/lib/scoring";
 import type { ForecastPoint, Plant, SimulationResult } from "@/lib/types";
 
 interface NewSiteScreenProps {
@@ -151,11 +151,11 @@ export function NewSiteScreen({
               />
               <MetricCard
                 title="Şebeke uyum skoru"
-                value={`%${formatNumber(newSiteSimulation.result.gridCompliance, 0)}`}
+                value={`%${formatOperationalPercent(newSiteSimulation.result.gridCompliance)}`}
                 icon={Network}
                 tone="blue"
               />
-              <MetricCard title="Femergy Score" value={formatNumber(newSiteSimulation.result.femergyScore, 0)} icon={Gauge} tone="teal" />
+              <MetricCard title="Femergy Score" value={formatScore(newSiteSimulation.result.femergyScore)} icon={Gauge} tone="teal" />
             </div>
             <p className="mt-5 rounded-md border border-femergy-teal/20 bg-femergy-teal/10 p-4 text-sm leading-6 text-slate-200">
               {newSiteConfig.resourceType === "RES"

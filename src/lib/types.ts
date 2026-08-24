@@ -96,3 +96,76 @@ export interface UserProfile {
   organization: string;
   role: string;
 }
+
+export interface WeatherCurrent {
+  time: string;
+  temperatureC: number;
+  apparentTemperatureC: number;
+  relativeHumidityPercent: number;
+  windSpeedKmh: number;
+  windDirectionDeg: number;
+  windGustsKmh: number;
+  cloudCoverPercent: number;
+  precipitationMm: number;
+  weatherCode: number;
+  isDay: boolean;
+}
+
+export interface WeatherForecastHour {
+  time: string;
+  temperatureC: number;
+  windSpeedKmh: number;
+  windDirectionDeg: number;
+  windGustsKmh: number;
+  cloudCoverPercent: number;
+  precipitationProbabilityPercent: number;
+  precipitationMm: number;
+  shortwaveRadiationWm2: number;
+}
+
+export interface PlantWeather {
+  latitude: number;
+  longitude: number;
+  timezone: string;
+  fetchedAt: string;
+  current: WeatherCurrent;
+  forecast: WeatherForecastHour[];
+}
+
+export type BatteryAction = "charge" | "discharge" | "hold";
+
+export interface ModelPrediction {
+  available: boolean;
+  plantId?: string;
+  generatedAt?: string;
+  featureTimestamp?: string;
+  historicalAnalogTimestamp?: string;
+  predictions?: {
+    solarNextHourMWh: number;
+    priceNextHourUsdMWh: number;
+    batteryAction: BatteryAction;
+    batteryActionLabel: string;
+    batteryActionConfidence: number;
+    batteryActionProbabilities: Record<string, number>;
+    suggestedBatteryPowerMW: number;
+    expectedRevenueUsd: number;
+  };
+  modelInfo?: {
+    algorithm: string;
+    trainingMode: string;
+    regressionMaxIter: number;
+    classificationMaxIter: number;
+    metrics?: {
+      rows?: number;
+      trainRows?: number;
+      testRows?: number;
+      trainPeriod?: { start?: string; end?: string };
+      testPeriod?: { start?: string; end?: string };
+      solarNextHour?: { mae?: number; rmse?: number; r2?: number };
+      priceNextHour?: { mae?: number; rmse?: number; r2?: number };
+      batteryAction?: { accuracy?: number; macroF1?: number; weightedF1?: number; classes?: string[] };
+    };
+  };
+  inputSummary?: Record<string, unknown>;
+  error?: string;
+}

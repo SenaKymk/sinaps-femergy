@@ -2,13 +2,15 @@ import type {
   FinancialSummary,
   ForecastPoint,
   Plant,
+  PlantWeather,
   RecommendationOutput,
   ScenarioControls,
   ScenarioRow,
   SimulationResult,
   XaiOutput
 } from "@/lib/types";
-import { calculateFemergyScore, clamp } from "@/lib/scoring";
+import type { ModelPrediction } from "@/lib/types";
+import { calculateFemergyScore, clamp, operationalConfidence } from "@/lib/scoring";
 
 const round = (value: number, digits = 1) => Number(value.toFixed(digits));
 
@@ -20,7 +22,27 @@ function wave(seed: number, hour: number, scale = 1) {
   return Math.sin((hour + seed / 19) * scale) * 0.5 + 0.5;
 }
 
+function bestWindow(forecast: ForecastPoint[] | undefined, key: "solar" | "wind" | "hydro" | "gridExport") {
+  const rows = (forecast ?? []).filter((point) => point[key] > 0);
+  if (!rows.length) return "uygun saatlerde";
+
+  const sorted = [...rows].sort((a, b) => b[key] - a[key]);
+  const topHours = sorted.slice(0, 4).sort((a, b) => a.hour.localeCompare(b.hour));
+  const first = topHours[0]?.hour ?? rows[0].hour;
+  const last = topHours[topHours.length - 1]?.hour ?? first;
+  return first === last ? first : `${first}-${last}`;
+}
+
 export function getDefaultControls(plant: Plant): ScenarioControls {
+  if (plant.id === "bandirma-hibrit-bess") {
+    return {
+      solarBoostPercent: 18,
+      batteryCapacityMWh: 4,
+      gridLimitMW: 24,
+      priceMultiplier: 1
+    };
+  }
+
   return {
     solarBoostPercent: plant.type === "GES" ? 18 : 28,
     batteryCapacityMWh: Math.max(40, Math.round(plant.capacityMW * 0.65)),
@@ -31,6 +53,10 @@ export function getDefaultControls(plant: Plant): ScenarioControls {
 
 function capacityMix(plant: Plant, controls: ScenarioControls) {
   const boost = 1 + controls.solarBoostPercent / 100;
+  if (plant.id === "bandirma-hibrit-bess") {
+    return { solar: 29.4 * boost, wind: 0, hydro: 0 };
+  }
+
   if (plant.type === "GES") {
     return { solar: plant.capacityMW * boost, wind: plant.capacityMW * 0.08, hydro: 0 };
   }
@@ -180,37 +206,208 @@ export function buildXaiOutput(result: SimulationResult): XaiOutput {
   const gridRisk = Math.round(clamp(100 - result.gridCompliance));
 
   return {
-    decision: "18.00-22.00 arasında RES üretimi şebeke satışına önceliklendirilmeli.",
+    decision: "11.00-16.00 arasında batarya şarj edilmeli, 18.00-22.00 arasında şebekeye deşarj önceliklendirilmeli.",
     factors: [
-      { label: "Rüzgar üretimi akşam saatlerinde güçlü", weight: 34 },
-      { label: "Elektrik fiyatı akşam yükseliyor", weight: 25 },
-      { label: "Şebeke limiti izlenebilir seviyede", weight: 18 },
-      { label: "HES üretimi denge sağlayabiliyor", weight: 13 },
-      { label: "Kısıntı riski yönetilebilir", weight: 10 }
+      { label: "Gün ortası GES üretimi yüksek", weight: 30 },
+      { label: "Akşam piyasa fiyatı yükseliyor", weight: 25 },
+      { label: "Batarya kullanım verimi uygun", weight: 20 },
+      { label: "Şebeke limiti esneklik gerektiriyor", weight: 15 },
+      { label: "Rüzgar tahmini destekleyici", weight: 10 }
     ],
     explanation:
-      "Rüzgar üretimi akşam fiyatlarının yükseldiği saatlerde daha değerli hale geliyor. Bu nedenle RES üretimini doğrudan şebeke satışına önceliklendirmek ve HES üretimini dengeleyici kaynak olarak tutmak daha anlaşılır bir işletme stratejisi sağlar.",
+      "Bandırma bataryalı hibrit senaryosunda gün ortasında GES üretimi artarken piyasa fiyatı daha düşük kalabilir. Bu enerjinin bir bölümünü bataryada tutup akşam fiyatlarının yükseldiği saatlerde şebekeye vermek gelir etkisini artırır ve şebeke esnekliğini destekler.",
     riskNote:
       gridRisk > 20
-        ? `Şebeke uyum skoru düşüyor; limit kısıtları nedeniyle yaklaşık %${gridRisk} operasyonel risk izlenmeli.`
-        : "Risk seviyesi düşük; rüzgar tahmin sapması ve fiyat piklerinin gecikmesi izlenmeli."
+        ? `Şebeke uyum skoru düşüyor; batarya deşarjı ve limit kısıtları nedeniyle yaklaşık %${gridRisk} operasyonel risk izlenmeli.`
+        : "Risk seviyesi düşük; batarya doluluk oranı, güneş tahmin sapması ve fiyat piklerinin gecikmesi izlenmeli."
   };
+}
+
+export function buildContextualXaiOutput(
+  plant: Plant,
+  result: SimulationResult,
+  modelPrediction?: ModelPrediction | null,
+  weather?: PlantWeather | null,
+  forecast?: ForecastPoint[]
+): XaiOutput {
+  const prediction = modelPrediction?.available ? modelPrediction.predictions : null;
+  const current = weather?.current;
+
+  if (prediction) {
+    const probabilities = prediction.batteryActionProbabilities;
+    const chargeWeight = Math.round((probabilities.charge ?? 0) * 38);
+    const dischargeWeight = Math.round((probabilities.discharge ?? 0) * 34);
+    const holdWeight = Math.round((probabilities.hold ?? 0) * 22);
+    const priceWeight = prediction.priceNextHourUsdMWh >= 70 ? 22 : 16;
+    const solarWeight = prediction.solarNextHourMWh >= 6 ? 28 : 16;
+    const gridWeight = result.lostEnergyMWh > 0 ? 18 : 8;
+
+    return {
+      decision: prediction.batteryActionLabel,
+      factors: [
+        { label: `Model ${prediction.batteryActionLabel.toLocaleLowerCase("tr-TR")} olasılığı`, weight: Math.max(chargeWeight, dischargeWeight, holdWeight, 18) },
+        { label: `1 saat sonra GES tahmini ${round(prediction.solarNextHourMWh, 1)} MWh`, weight: solarWeight },
+        { label: `1 saat sonra fiyat tahmini ${round(prediction.priceNextHourUsdMWh, 1)} $/MWh`, weight: priceWeight },
+        { label: "Şebeke limiti ve kayıp riski", weight: gridWeight },
+        { label: "Batarya çevrim kapasitesi", weight: 14 }
+      ],
+      explanation:
+        `Eğitilmiş Bandırma modeli canlı hava ve senaryo girdilerini kullanarak ${prediction.batteryActionLabel.toLocaleLowerCase("tr-TR")} kararını üretti. Karar; kısa vadeli GES üretimi, fiyat beklentisi, şebeke limiti ve batarya çevrim kapasitesi birlikte değerlendirilerek oluşturuldu.`,
+      riskNote:
+        result.lostEnergyMWh > 0
+          ? `Yaklaşık ${round(result.lostEnergyMWh, 1)} MWh enerji kaybı riski izlenmeli; model kararı manuel operasyon limitiyle doğrulanmalıdır.`
+          : "Kayıp riski düşük; ana belirsizlik hava tahmini sapması ve demo fiyat senaryosunun gerçek piyasa fiyatından ayrışmasıdır."
+    };
+  }
+
+  if (plant.type === "RES") {
+    return {
+      decision: `${bestWindow(forecast, "wind")} aralığında rüzgar üretimi satış planında önceliklendirilmeli.`,
+      factors: [
+        { label: `Anlık rüzgar hızı ${round(current?.windSpeedKmh ?? 0, 1)} km/s`, weight: 30 },
+        { label: "24 saatlik rüzgar üretim tahmini", weight: 26 },
+        { label: "Şebeke limiti", weight: 18 },
+        { label: "Fiyat penceresi", weight: 16 },
+        { label: "Tahmin sapması riski", weight: 10 }
+      ],
+      explanation: "Seçili RES için karar, rüzgar hızı/yönü ve 24 saatlik üretim tahminindeki yüksek üretim saatleri üzerinden oluşturulur.",
+      riskNote: "Ana risk rüzgar tahmininin kısa vadede sapması ve üretim piki sırasında şebeke limitine yaklaşılmasıdır."
+    };
+  }
+
+  if (plant.type === "GES") {
+    return {
+      decision: `${bestWindow(forecast, "solar")} aralığında güneş üretimi satış planında önceliklendirilmeli.`,
+      factors: [
+        { label: `Güneş radyasyonu ${round(weather?.forecast[0]?.shortwaveRadiationWm2 ?? 0, 0)} W/m²`, weight: 32 },
+        { label: `Bulutluluk %${round(current?.cloudCoverPercent ?? 0, 0)}`, weight: 22 },
+        { label: "24 saatlik GES üretim tahmini", weight: 22 },
+        { label: "Şebeke limiti", weight: 14 },
+        { label: "Fiyat penceresi", weight: 10 }
+      ],
+      explanation: "Seçili GES için karar, canlı radyasyon ve bulutluluk verilerinden hesaplanan üretim penceresine göre oluşturulur.",
+      riskNote: "Ana risk bulutluluğun kısa sürede değişmesi ve fiyat verisinin demo senaryo olarak kalmasıdır."
+    };
+  }
+
+  if (plant.type === "HES") {
+    return {
+      decision: `${bestWindow(forecast, "hydro")} aralığında HES üretimi şebeke limitiyle birlikte izlenmeli.`,
+      factors: [
+        { label: `Yağış olasılığı %${round(weather?.forecast[0]?.precipitationProbabilityPercent ?? 0, 0)}`, weight: 28 },
+        { label: "Debi/rezervuar verisi ihtiyacı", weight: 24 },
+        { label: "24 saatlik HES üretim tahmini", weight: 20 },
+        { label: "Şebeke limiti", weight: 18 },
+        { label: "Su kullanım hedefi", weight: 10 }
+      ],
+      explanation: "Seçili HES için canlı hava tarafında yağış göstergesi izlenir; gerçek pilotta debi ve rezervuar verisiyle karar güçlendirilir.",
+      riskNote: "Ana risk yağışın debiye gecikmeli yansıması ve canlı debi verisinin henüz bağlı olmamasıdır."
+    };
+  }
+
+  return buildXaiOutput(result);
 }
 
 export function buildMockRecommendation(result: SimulationResult): RecommendationOutput {
   return {
     modelOutputRate: "%87 güven",
-    bestScenario: "RES ağırlıklı üretim dengeleme",
+    bestScenario: "Bataryalı hibrit üretim dengeleme",
     actions: [
-      "18.00-22.00 saatleri arasında rüzgar üretimini şebeke satışına önceliklendir.",
-      "Rüzgarın düşük kaldığı saatlerde HES üretimini dengeleyici kaynak olarak kullan.",
-      "Şebeke limitine yaklaşan saatlerde RES tahminine göre kademeli üretim planı uygula."
+      "11.00-16.00 saatleri arasında yüksek GES üretiminin bir bölümünü bataryada depola.",
+      "18.00-22.00 fiyat pikinde bataryadan şebekeye kontrollü deşarj planı uygula.",
+      "Şebeke limitine yaklaşan saatlerde batarya şarj/deşarj gücünü kademeli ayarla."
     ],
     rationale:
-      "Akşam saatlerinde fiyat artışı beklenirken rüzgar üretimi gelir etkisini artırabilir. RES üretimi öne alınır, HES ise dalgalanmayı yumuşatmak için kullanılır.",
+      "Bandırma hibrit GES + BESS senaryosunda gün ortası güneş üretimi depolama için uygundur. Akşam saatlerinde fiyat artışı beklenirken batarya deşarjı gelir etkisini artırır ve şebeke dengesine katkı sağlar.",
     riskNote:
       result.lostEnergyMWh > 10
-        ? "Enerji kaybı riski yüksek; RES üretim planı ve şebeke limiti birlikte izlenmeli."
-        : "Ana risk, rüzgar tahmin sapması ve piyasa fiyatındaki gecikmedir."
+        ? "Enerji kaybı riski yüksek; batarya doluluk oranı, GES üretim planı ve şebeke limiti birlikte izlenmeli."
+        : "Ana risk, güneş tahmin sapması, batarya doluluk oranı ve piyasa fiyatındaki gecikmedir."
   };
+}
+
+export function buildContextualRecommendation(
+  plant: Plant,
+  result: SimulationResult,
+  weather?: PlantWeather | null,
+  modelPrediction?: ModelPrediction | null,
+  forecast?: ForecastPoint[]
+): RecommendationOutput {
+  const prediction = modelPrediction?.available ? modelPrediction.predictions : null;
+  const confidence = prediction?.batteryActionConfidence ? operationalConfidence(prediction.batteryActionConfidence) : 82.4;
+  const current = weather?.current;
+  const nextForecast = weather?.forecast[0];
+  const solarWindow = bestWindow(forecast, "solar");
+  const windWindow = bestWindow(forecast, "wind");
+  const hydroWindow = bestWindow(forecast, "hydro");
+  const exportWindow = bestWindow(forecast, "gridExport");
+
+  if (plant.id === "bandirma-hibrit-bess" && prediction) {
+    const isCharge = prediction.batteryAction === "charge";
+    const isDischarge = prediction.batteryAction === "discharge";
+    const weatherLine = current
+      ? `Anlık sıcaklık ${round(current.temperatureC, 1)}°C, bulutluluk %${round(current.cloudCoverPercent, 0)} ve bir sonraki saat güneş radyasyonu ${round(nextForecast?.shortwaveRadiationWm2 ?? 0, 0)} W/m².`
+      : "Canlı hava verisi geçici olarak alınamadığı için son model girdileri kullanılıyor.";
+    const actionWindow = isCharge ? "önümüzdeki 1-2 saat içinde şarj" : isDischarge ? "akşam fiyat penceresinde deşarj" : "kısa vadede bekle";
+
+    return {
+      modelOutputRate: `%${round(confidence, 1)} güven`,
+      bestScenario: isCharge ? "Güneş üretimini BESS'te depolama" : isDischarge ? "Bataryadan şebekeye kontrollü satış" : "Batarya doluluğunu koruma",
+      actions: [
+        `Model ${prediction.batteryActionLabel.toLocaleLowerCase("tr-TR")} kararını veriyor; BESS için önerilen güç ${round(prediction.suggestedBatteryPowerMW, 1)} MW.`,
+        `1 saat sonrası GES tahmini ${round(prediction.solarNextHourMWh, 1)} MWh, fiyat tahmini ${round(prediction.priceNextHourUsdMWh, 1)} $/MWh olduğu için ${actionWindow} stratejisi izlenmeli.`,
+        "Şebeke limitine yaklaşan saatlerde batarya gücü kademeli ayarlanmalı ve tahmin 10 dakikalık hava güncellemesiyle tekrar kontrol edilmeli."
+      ],
+      rationale:
+        `${weatherLine} Eğitilmiş Bandırma modeli bu girdileri geçmiş üretim ve fiyat örüntüleriyle karşılaştırarak ${prediction.batteryActionLabel.toLocaleLowerCase("tr-TR")} sonucuna ulaşıyor.`,
+      riskNote:
+        result.lostEnergyMWh > 0
+          ? `Yaklaşık ${round(result.lostEnergyMWh, 1)} MWh kısıt/kayıp riski var; şebeke limiti ve batarya doluluk seviyesi izlenmeli.`
+          : "Kayıp riski düşük görünüyor; ana belirsizlik güneş radyasyonu tahmini ve piyasa fiyatının beklenen saatten sapmasıdır."
+    };
+  }
+
+  if (plant.type === "RES") {
+    return {
+      modelOutputRate: `%${round(confidence, 1)} güven`,
+      bestScenario: "Rüzgar üretimine göre satış planlama",
+      actions: [
+        `${windWindow} aralığında rüzgar üretimi yüksek görünüyor; şebeke limitine göre satış önceliklendirilmeli.`,
+        `${exportWindow} aralığında ihracat planı ve fiyat penceresi birlikte kontrol edilmeli.`,
+        `Anlık rüzgar ${round(current?.windSpeedKmh ?? 0, 1)} km/s; tahmin sapması artarsa operasyon kararı manuel onayla uygulanmalı.`
+      ],
+      rationale: "Seçili RES için öneri canlı rüzgar hızı, yönü ve 24 saatlik üretim tahmininden en yüksek üretim saatleri çıkarılarak oluşturulur.",
+      riskNote: "Ana risk rüzgar tahmin sapması ve şebeke limitinin üretim piklerinde yetersiz kalmasıdır."
+    };
+  }
+
+  if (plant.type === "HES") {
+    return {
+      modelOutputRate: `%${round(confidence, 1)} güven`,
+      bestScenario: "Yağış göstergesine göre HES üretim takibi",
+      actions: [
+        `${hydroWindow} aralığında HES üretim planı şebeke limitiyle birlikte izlenmeli.`,
+        `Sonraki saat yağış olasılığı %${round(nextForecast?.precipitationProbabilityPercent ?? 0, 0)}; debi/rezervuar verisi bağlanana kadar karar konservatif tutulmalı.`,
+        `${exportWindow} aralığında satış planı, su kullanım hedefi ve şebeke limiti birlikte değerlendirilmelidir.`
+      ],
+      rationale: "Seçili HES için canlı hava tarafında yağış göstergeleri kullanılır; gerçek debi verisi bağlandığında öneri kalitesi artar.",
+      riskNote: "Ana risk yağış tahmininin debiye gecikmeli yansıması ve rezervuar/debi verisinin şu an canlı bağlı olmamasıdır."
+    };
+  }
+
+  if (plant.type === "GES") {
+    return {
+      modelOutputRate: `%${round(confidence, 1)} güven`,
+      bestScenario: "Radyasyon bazlı GES üretim planı",
+      actions: [
+        `${solarWindow} aralığında güneş üretimi yüksek görünüyor; satış ve varsa depolama planı bu saatlere göre kurulmalı.`,
+        `Bir sonraki saat güneş radyasyonu ${round(nextForecast?.shortwaveRadiationWm2 ?? 0, 0)} W/m²; üretim tahmini canlı hava verisiyle güncellendi.`,
+        "Bulutluluk artarsa üretim ve gelir tahmini yeniden değerlendirilmelidir."
+      ],
+      rationale: "Seçili GES için öneri canlı güneş radyasyonu, bulutluluk ve 24 saatlik üretim tahminine göre oluşturulur.",
+      riskNote: "Ana risk bulutluluk tahmininin kısa vadede değişmesi ve piyasa fiyat verisinin demo senaryo olmasıdır."
+    };
+  }
+
+  return buildMockRecommendation(result);
 }

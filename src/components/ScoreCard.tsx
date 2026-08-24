@@ -2,7 +2,7 @@
 
 import { Info, X } from "lucide-react";
 import { useState } from "react";
-import { scoreTone } from "@/lib/scoring";
+import { formatScore, scoreTone } from "@/lib/scoring";
 
 interface ScoreCardProps {
   score: number;
@@ -57,7 +57,7 @@ export function ScoreCard({ score, subtitle }: ScoreCardProps) {
             </defs>
           </svg>
           <div className="absolute inset-0 grid place-items-center">
-            <span className={`text-3xl font-bold ${scoreTone(score)}`}>{Math.round(score)}</span>
+            <span className={`text-3xl font-bold ${scoreTone(score)}`}>{formatScore(score)}</span>
           </div>
         </div>
         <div className="space-y-3 text-sm text-slate-300">

@@ -22,13 +22,16 @@ function readResponseText(payload: unknown) {
 
 function fallbackAnswer(message: string) {
   const lower = message.toLocaleLowerCase("tr-TR");
+  if (lower.includes("batarya") || lower.includes("bess") || lower.includes("depolama")) {
+    return "Bandırma BESS senaryosunda gün ortası yüksek GES üretimi bataryada tutulup, akşam fiyat piki ve şebeke ihtiyacı oluştuğunda kontrollü deşarj önerilir.";
+  }
   if (lower.includes("rüzgar") || lower.includes("res")) {
-    return "RES tarafında önce 18.00-22.00 fiyat piki ve şebeke limitini birlikte izle. Rüzgar tahmini güçlü ise satış önceliği mantıklı görünüyor.";
+    return "Rüzgar tahmini güçlü ise batarya doluluk oranı ve şebeke limitiyle birlikte değerlendirilir; doğrudan satış veya depolama kararı fiyat penceresine göre verilir.";
   }
   if (lower.includes("gelir") || lower.includes("kazanç")) {
-    return "Gelir etkisi için fiyatın yükseldiği saatlerde şebekeye aktarımı artırıp, düşük fiyatlı saatlerde üretim planını sınırlamak daha verimli olur.";
+    return "Gelir etkisi için düşük fiyatlı saatlerde bataryayı doldurup, fiyatın yükseldiği saatlerde şebekeye kontrollü deşarj daha verimli olur.";
   }
-  return "Bu ekranda santral, rüzgar üretimi, şebeke limiti ve fiyat etkisi hakkında kısa karar destek soruları sorabilirsin.";
+  return "Bu ekranda Bandırma hibrit tesis, batarya şarj-deşarj, canlı hava, şebeke limiti ve fiyat etkisi hakkında kısa karar destek soruları sorabilirsin.";
 }
 
 export async function POST(request: Request) {
@@ -55,7 +58,7 @@ export async function POST(request: Request) {
           {
             role: "system",
             content:
-              "Sen Femergy içinde çalışan kısa cevap veren bir enerji asistanısın. Türkçe konuş. Rüzgar üretimi, şebeke limiti, gelir etkisi ve seçili santral bağlamına göre pratik cevap ver. Gereksiz uzun açıklama yapma."
+              "Sen Femergy içinde çalışan kısa cevap veren bir enerji asistanısın. Türkçe konuş. Bataryalı hibrit santral, BESS şarj-deşarj, canlı hava koşulları, şebeke limiti, gelir etkisi ve seçili santral bağlamına göre pratik cevap ver. Gereksiz uzun açıklama yapma."
           },
           {
             role: "user",

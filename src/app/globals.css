@@ -110,6 +110,11 @@ select {
   height: 58px;
 }
 
+.marker-hybrid img {
+  width: 72px;
+  height: 72px;
+}
+
 .flow-line {
   position: relative;
   height: 2px;

@@ -1,8 +1,7 @@
-import { MapPin, PlugZap, Sun, Waves, Wind } from "lucide-react";
+import { BatteryCharging, MapPin, Sun, Waves, Wind } from "lucide-react";
 import { DynamicTurkeyMap } from "@/components/map/DynamicTurkeyMap";
 import { MetricCard } from "@/components/MetricCard";
 import { enerjisaPlants } from "@/data/enerjisaPlants";
-import { formatNumber } from "@/lib/scoring";
 import type { ScreenKey } from "@/config/screens";
 import type { Plant } from "@/lib/types";
 
@@ -18,17 +17,16 @@ export function PlantSelectionScreen({ selectedPlant, onChangeScreen, onSelectPl
       <section className="panel rounded-lg p-5">
         <div className="mb-4 flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
           <h2 className="text-xl font-semibold text-white">Enerjisa Üretim santralleri</h2>
-          <a
-            href="/?screen=new-site"
-            onClick={(event) => {
-              event.preventDefault();
+          <button
+            type="button"
+            onClick={() => {
               onChangeScreen("new-site");
             }}
             className="inline-flex items-center gap-2 rounded-md bg-femergy-green px-4 py-2.5 text-sm font-semibold text-[#06110f]"
           >
             <MapPin className="h-4 w-4" />
             Yeni Alan İncele
-          </a>
+          </button>
         </div>
         <DynamicTurkeyMap selectedPlant={selectedPlant} onSelectPlant={(plant) => onSelectPlant(plant, true)} />
       </section>
@@ -51,16 +49,15 @@ export function PlantSelectionScreen({ selectedPlant, onChangeScreen, onSelectPl
               Devreye giriş yılı: <strong className="text-white">{selectedPlant.commissioningYear}</strong>
             </p>
           </div>
-          <a
-            href="/?screen=dashboard"
-            onClick={(event) => {
-              event.preventDefault();
+          <button
+            type="button"
+            onClick={() => {
               onChangeScreen("dashboard");
             }}
             className="mt-5 block w-full rounded-md border border-femergy-green/30 bg-femergy-green/10 px-4 py-3 text-center text-sm font-semibold text-femergy-green"
           >
             Dashboard ekranına git
-          </a>
+          </button>
         </section>
 
         <section className="panel rounded-lg p-5">
@@ -69,12 +66,7 @@ export function PlantSelectionScreen({ selectedPlant, onChangeScreen, onSelectPl
             <MetricCard title="RES" value={String(enerjisaPlants.filter((plant) => plant.type === "RES").length)} icon={Wind} tone="green" />
             <MetricCard title="GES" value={String(enerjisaPlants.filter((plant) => plant.type === "GES").length)} icon={Sun} tone="yellow" />
             <MetricCard title="HES" value={String(enerjisaPlants.filter((plant) => plant.type === "HES").length)} icon={Waves} tone="blue" />
-            <MetricCard
-              title="Toplam güç"
-              value={`${formatNumber(enerjisaPlants.reduce((sum, plant) => sum + plant.capacityMW, 0), 0)} MW`}
-              icon={PlugZap}
-              tone="teal"
-            />
+            <MetricCard title="Hibrit" value={String(enerjisaPlants.filter((plant) => plant.type === "HIBRIT").length)} icon={BatteryCharging} tone="teal" />
           </div>
         </section>
       </aside>

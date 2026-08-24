@@ -2,8 +2,8 @@
 
 import { Bot, Loader2, MessageCircle, Send, X } from "lucide-react";
 import { useState } from "react";
-import type { Plant, SimulationResult } from "@/lib/types";
-import { formatCurrency, formatNumber } from "@/lib/scoring";
+import type { ModelPrediction, Plant, PlantWeather, SimulationResult } from "@/lib/types";
+import { formatCurrency, formatScore } from "@/lib/scoring";
 
 const apiKeyStorageKey = "femergy_session_api_key";
 
@@ -15,9 +15,11 @@ type ChatMessage = {
 interface MiniChatbotProps {
   selectedPlant: Plant;
   result: SimulationResult;
+  weather?: PlantWeather | null;
+  modelPrediction?: ModelPrediction | null;
 }
 
-export function MiniChatbot({ selectedPlant, result }: MiniChatbotProps) {
+export function MiniChatbot({ selectedPlant, result, weather, modelPrediction }: MiniChatbotProps) {
   const [open, setOpen] = useState(false);
   const [input, setInput] = useState("");
   const [loading, setLoading] = useState(false);
@@ -49,7 +51,9 @@ export function MiniChatbot({ selectedPlant, result }: MiniChatbotProps) {
             femergyScore: result.femergyScore,
             revenue: result.revenueUsd,
             gridCompliance: result.gridCompliance,
-            lostEnergy: result.lostEnergyMWh
+            lostEnergy: result.lostEnergyMWh,
+            liveWeather: weather,
+            modelPrediction
           }
         })
       });
@@ -80,7 +84,7 @@ export function MiniChatbot({ selectedPlant, result }: MiniChatbotProps) {
               <div>
                 <p className="text-sm font-semibold text-white">Femergy Asistan</p>
                 <p className="text-xs text-slate-300">
-                  {selectedPlant.name} · Skor {formatNumber(result.femergyScore, 0)} · {formatCurrency(result.revenueUsd, false)}
+                  {selectedPlant.name} · Skor {formatScore(result.femergyScore)} · {formatCurrency(result.revenueUsd, false)}
                 </p>
               </div>
             </div>

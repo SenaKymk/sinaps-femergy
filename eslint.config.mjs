@@ -5,7 +5,19 @@ const eslintConfig = [
   ...nextVitals,
   ...nextTypescript,
   {
-    ignores: [".next/**", "node_modules/**", "next-env.d.ts"]
+    ignores: [
+      ".agents/**",
+      ".codex/**",
+      ".edge-test/**",
+      ".next/**",
+      "build/**",
+      "dist/**",
+      "models/**",
+      "next-env.d.ts",
+      "node_modules/**",
+      "out/**",
+      "scripts/**/__pycache__/**"
+    ]
   }
 ];
 

@@ -1,13 +1,15 @@
 import { Award } from "lucide-react";
 import type { ScenarioRow } from "@/lib/types";
-import { formatCurrency, formatNumber } from "@/lib/scoring";
+import { formatCurrency, formatNumber, formatOperationalPercent, formatScore } from "@/lib/scoring";
 
 interface ScenarioTableProps {
   rows: ScenarioRow[];
 }
 
 export function ScenarioTable({ rows }: ScenarioTableProps) {
-  const best = rows.reduce((top, row) => (row.femergyScore > top.femergyScore ? row : top), rows[0]);
+  const rankedRows = [...rows].sort((a, b) => b.netBenefitScore - a.netBenefitScore);
+  const rankById = new Map(rankedRows.map((row, index) => [row.id, index + 1]));
+  const best = rankedRows[0];
 
   return (
     <section className="panel overflow-hidden rounded-lg">
@@ -23,7 +25,7 @@ export function ScenarioTable({ rows }: ScenarioTableProps) {
       </div>
 
       <div className="overflow-x-auto">
-        <table className="w-full min-w-[1120px] border-collapse text-left text-sm">
+        <table className="w-full min-w-[1040px] border-collapse text-left text-sm">
           <thead className="bg-white/5 text-xs uppercase text-slate-400">
             <tr>
               <th className="px-5 py-3">Senaryo adı</th>
@@ -36,7 +38,7 @@ export function ScenarioTable({ rows }: ScenarioTableProps) {
               <th className="px-5 py-3">Tahmini yatırım maliyeti</th>
               <th className="px-5 py-3">Yıllık gelir potansiyeli</th>
               <th className="px-5 py-3">Geri dönüş süresi</th>
-              <th className="px-5 py-3">Net fayda skoru</th>
+              <th className="px-5 py-3">Öncelik</th>
             </tr>
           </thead>
           <tbody>
@@ -61,13 +63,13 @@ export function ScenarioTable({ rows }: ScenarioTableProps) {
                   <td className="px-5 py-4">{formatNumber(row.totalProductionMWh, 1)} MWh</td>
                   <td className="px-5 py-4">{formatNumber(row.lostEnergyMWh, 1)} MWh</td>
                   <td className="px-5 py-4">{formatCurrency(row.revenueUsd, false)}</td>
-                  <td className="px-5 py-4">%{formatNumber(row.batteryUtilization, 0)}</td>
-                  <td className="px-5 py-4">%{formatNumber(row.gridCompliance, 0)}</td>
-                  <td className="px-5 py-4 font-bold text-femergy-green">{formatNumber(row.femergyScore, 0)}</td>
+                  <td className="px-5 py-4">%{formatOperationalPercent(row.batteryUtilization)}</td>
+                  <td className="px-5 py-4">%{formatOperationalPercent(row.gridCompliance)}</td>
+                  <td className="px-5 py-4 font-bold text-femergy-green">{formatScore(row.femergyScore)}</td>
                   <td className="px-5 py-4">{formatCurrency(row.investmentCostUsd)}</td>
                   <td className="px-5 py-4">{formatCurrency(row.annualRevenuePotentialUsd)}</td>
                   <td className="px-5 py-4">{row.paybackYears === 0 ? "-" : `${row.paybackYears} yıl`}</td>
-                  <td className="px-5 py-4 font-semibold text-femergy-teal">{formatNumber(row.netBenefitScore, 0)}</td>
+                  <td className="px-5 py-4 font-semibold text-femergy-teal">{rankById.get(row.id)}. sıra</td>
                 </tr>
               );
             })}
