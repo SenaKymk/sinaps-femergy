@@ -33,6 +33,9 @@ Thumbs.db
 # local model artifacts
 models/
 
+# raw data inputs
+veri/*.csv
+
 # python cache
 __pycache__/
 *.pyc
